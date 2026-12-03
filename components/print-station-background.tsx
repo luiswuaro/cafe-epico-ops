@@ -1,11 +1,19 @@
 "use client";
 import {useEffect,useState} from "react";
+import {reconcileTicketPairing} from "@/src/application/pos/printer-pairing-backup";
 import {PrintStation} from "@/app/(employee)/pos/printer/print-station";
 import {getPrintStationTemplate} from "@/app/(employee)/pos/printer/hub-actions";
 import type {DirectReceiptTemplate} from "@/app/(employee)/pos/receipt/[id]/direct-print-button";
 const KEY="cafe-epico-print-hub-pc-v1";
 /** Un solo worker por pestaña OPS, sin ventana exclusiva. */
 export function PrintStationBackground(){
+ useEffect(()=>{
+  const recover=()=>{void reconcileTicketPairing();};
+  recover();
+  window.addEventListener("focus",recover);
+  window.addEventListener("online",recover);
+  return ()=>{window.removeEventListener("focus",recover);window.removeEventListener("online",recover);};
+ },[]);
  const [enabled,setEnabled]=useState(false);
  const [template,setTemplate]=useState<DirectReceiptTemplate|null>(null);
  useEffect(()=>{

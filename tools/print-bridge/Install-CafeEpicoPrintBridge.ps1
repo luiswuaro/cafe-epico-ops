@@ -68,7 +68,7 @@ $quotedPrinter = '"' + $PrinterName + '"'
 $arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File $quotedBridge -PrinterName $quotedPrinter -Port $Port -Token $token"
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $arguments
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
-$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
 
 if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) {

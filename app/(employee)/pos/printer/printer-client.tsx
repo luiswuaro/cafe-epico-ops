@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { parseTicketPairing, reconcileTicketPairing, rememberVerifiedTicketPairing, verifyTicketPairing } from "@/src/application/pos/printer-pairing-backup";
 import { AUTO_KITCHEN_DINE_IN_KEY, AUTO_KITCHEN_TAKEAWAY_KEY, KITCHEN_SETTINGS_EVENT } from "../orders/kitchen-print-settings";
 
 const STORAGE_KEY = "cafe-epico-printer-bridge-v1";
@@ -22,7 +23,7 @@ function subscribeToStoredConfig(callback: () => void) {
 }
 
 function getStoredConfigSnapshot() {
-  return window.localStorage.getItem(STORAGE_KEY) ?? "";
+  try { return window.localStorage.getItem(STORAGE_KEY) ?? ""; } catch { return ""; }
 }
 
 function parseStoredConfig(raw: string): StoredConfig | null {
@@ -47,11 +48,16 @@ async function requestBridge(
   path: string,
   init?: RequestInit,
 ) {
-  const response = await fetch(url.replace(/\/$/, "") + path, {
+  const safe = parseTicketPairing(JSON.stringify({url,token}));
+  if (!safe) throw new Error("Usa una dirección HTTP local de la impresora y su token.");
+  const response = await fetch(safe.url + path, {
     ...init,
+    cache: "no-store",
+    redirect: "error",
+    signal: init?.signal ?? AbortSignal.timeout(path === "/status" ? 4000 : 30000),
     headers: {
       ...(init?.headers ?? {}),
-      "X-Cafe-Epico-Token": token,
+      "X-Cafe-Epico-Token": safe.token,
     },
   });
 
@@ -155,6 +161,24 @@ export function PrinterBridgeSetup() {
     stored ? "Configuración guardada en esta computadora" : "Sin configurar",
   );
   const [printer, setPrinter] = useState<string | null>(null);
+  const [health, setHealth] = useState<"checking"|"online"|"offline">("checking");
+  useEffect(() => { void reconcileTicketPairing(); }, []);
+  useEffect(() => {
+    const config=parseTicketPairing(storedRaw);
+    if(!config)return;
+    let alive=true,checking=false;
+    const check=async()=>{
+      if(checking)return;
+      checking=true;
+      const ok=await verifyTicketPairing(config);
+      if(alive)setHealth(ok?"online":"offline");
+      checking=false;
+    };
+    void check();
+    const timer=window.setInterval(()=>void check(),10000);
+    window.addEventListener("focus",check);
+    return ()=>{alive=false;window.clearInterval(timer);window.removeEventListener("focus",check);};
+  },[storedRaw]);
 
   const url = urlOverride ?? stored?.url ?? "http://127.0.0.1:9137";
   const token = tokenOverride ?? stored?.token ?? "";
@@ -164,10 +188,11 @@ export function PrinterBridgeSetup() {
       STORAGE_KEY,
       JSON.stringify({
         url: url.replace(/\/$/, ""),
-        token,
+        token: token.trim(),
       } satisfies StoredConfig),
     );
     window.dispatchEvent(new Event(STORAGE_EVENT));
+    void rememberVerifiedTicketPairing();
     setUrlOverride(null);
     setTokenOverride(null);
   }
@@ -232,10 +257,11 @@ export function PrinterBridgeSetup() {
     <div className="stack">
       {stored && tokenOverride === null && (
         <div className="printer-bridge-status printer-bridge-ok">
-          Configuración local recuperada automáticamente.
+          {health==="online"?"Puente conectado · vinculación guardada":health==="offline"?"Puente sin respuesta · revisa el agente de Windows":"Verificando conexión guardada…"}
         </div>
       )}
 
+      {!stored && <p className="muted">Si no se recupera la vinculación automáticamente, abre el acceso directo de Windows “Recuperar impresora OPS”, pega el token y prueba la conexión. El respaldo del navegador no se comparte entre perfiles ni direcciones de OPS.</p>}
       <label>
         URL del puente local
         <input
