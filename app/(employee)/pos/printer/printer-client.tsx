@@ -54,7 +54,7 @@ async function requestBridge(
     ...init,
     cache: "no-store",
     redirect: "error",
-    signal: init?.signal ?? AbortSignal.timeout(path === "/status" ? 4000 : 30000),
+    signal: init?.signal ?? (path === "/status" ? AbortSignal.timeout(4000) : undefined),
     headers: {
       ...(init?.headers ?? {}),
       "X-Cafe-Epico-Token": safe.token,
@@ -256,7 +256,7 @@ export function PrinterBridgeSetup() {
   return (
     <div className="stack">
       {stored && tokenOverride === null && (
-        <div className="printer-bridge-status printer-bridge-ok">
+        <div className={"printer-bridge-status "+(health==="online"?"printer-bridge-ok":"")}>
           {health==="online"?"Puente conectado · vinculación guardada":health==="offline"?"Puente sin respuesta · revisa el agente de Windows":"Verificando conexión guardada…"}
         </div>
       )}
@@ -304,7 +304,7 @@ export function PrinterBridgeSetup() {
           (printer ? "printer-bridge-ok" : "")
         }
       >
-        {status}
+        {stored && status==="Sin configurar"?"Vinculación local recuperada; comprueba el estado arriba.":status}
       </div>
     </div>
   );

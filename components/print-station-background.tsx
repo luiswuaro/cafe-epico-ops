@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
-import {reconcileTicketPairing} from "@/src/application/pos/printer-pairing-backup";
+import {parseTicketPairing,reconcileTicketPairing,TICKET_PAIRING_KEY} from "@/src/application/pos/printer-pairing-backup";
 import {PrintStation} from "@/app/(employee)/pos/printer/print-station";
 import {getPrintStationTemplate} from "@/app/(employee)/pos/printer/hub-actions";
 import type {DirectReceiptTemplate} from "@/app/(employee)/pos/receipt/[id]/direct-print-button";
@@ -10,9 +10,12 @@ export function PrintStationBackground(){
  useEffect(()=>{
   const recover=()=>{void reconcileTicketPairing();};
   recover();
+  const timer=window.setInterval(()=>{
+   try{if(!parseTicketPairing(window.localStorage.getItem(TICKET_PAIRING_KEY)))recover();}catch{/* Storage unavailable */}
+  },15000);
   window.addEventListener("focus",recover);
   window.addEventListener("online",recover);
-  return ()=>{window.removeEventListener("focus",recover);window.removeEventListener("online",recover);};
+  return ()=>{window.clearInterval(timer);window.removeEventListener("focus",recover);window.removeEventListener("online",recover);};
  },[]);
  const [enabled,setEnabled]=useState(false);
  const [template,setTemplate]=useState<DirectReceiptTemplate|null>(null);
